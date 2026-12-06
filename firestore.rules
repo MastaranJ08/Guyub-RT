@@ -1,0 +1,689 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'oktafianjayawinatajesson@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isVerifiedResident() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/residents/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/residents/$(request.auth.uid)).data.verificationStatus == 'verified';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidAdmin(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+             data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 50;
+    }
+
+    function isValidSettings(data) {
+      return data.communityId == 'rt10' &&
+             data.ketuaRtTitle is string && data.ketuaRtTitle.size() >= 2 && data.ketuaRtTitle.size() <= 60 &&
+             data.ketuaRtName is string && data.ketuaRtName.size() >= 2 && data.ketuaRtName.size() <= 80 &&
+             data.ketuaRtPhone is string && data.ketuaRtPhone.size() >= 4 && data.ketuaRtPhone.size() <= 25 &&
+             data.ketuaRtNote is string && data.ketuaRtNote.size() >= 2 && data.ketuaRtNote.size() <= 120 &&
+             data.karangTarunaTitle is string && data.karangTarunaTitle.size() >= 2 && data.karangTarunaTitle.size() <= 60 &&
+             data.karangTarunaName is string && data.karangTarunaName.size() >= 2 && data.karangTarunaName.size() <= 80 &&
+             data.karangTarunaPhone is string && data.karangTarunaPhone.size() >= 4 && data.karangTarunaPhone.size() <= 25 &&
+             data.karangTarunaNote is string && data.karangTarunaNote.size() >= 2 && data.karangTarunaNote.size() <= 120 &&
+             (!('rtIdentityTitle' in data) || (data.rtIdentityTitle is string && data.rtIdentityTitle.size() <= 100)) &&
+             (!('secretariatAddress' in data) || (data.secretariatAddress is string && data.secretariatAddress.size() <= 160)) &&
+             (!('pinnedAnnouncement' in data) || (data.pinnedAnnouncement is string && data.pinnedAnnouncement.size() <= 400)) &&
+             (!('requireVerifiedForReport' in data) || (data.requireVerifiedForReport is bool)) &&
+             data.updatedBy is string && data.updatedBy.size() >= 2 && data.updatedBy.size() <= 80;
+    }
+
+    function isValidResident(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.nik is string && data.nik.size() >= 8 && data.nik.size() <= 20 &&
+             data.kkNumber is string && data.kkNumber.size() >= 8 && data.kkNumber.size() <= 20 &&
+             data.houseBlock is string && data.houseBlock.size() >= 1 && data.houseBlock.size() <= 60 &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 20 &&
+             (!('streetAddress' in data) || (data.streetAddress is string && data.streetAddress.size() <= 150)) &&
+             (!('houseNumber' in data) || (data.houseNumber is string && data.houseNumber.size() <= 30)) &&
+             (!('occupancyStatus' in data) || (data.occupancyStatus is string && data.occupancyStatus.size() <= 40)) &&
+             (!('occupation' in data) || (data.occupation is string && data.occupation.size() <= 80)) &&
+             (!('familyCount' in data) || (data.familyCount is int && data.familyCount >= 1 && data.familyCount <= 25)) &&
+             data.orgRole in ['warga', 'karang_taruna', 'ketua_pemuda', 'ketua_rt', 'pengurus_rt'] &&
+             data.verificationStatus in ['pending', 'verified', 'rejected'] &&
+             data.communityId == 'rt10' &&
+             (!('ktpPhotoBase64' in data) || (data.ktpPhotoBase64 is string && data.ktpPhotoBase64.size() <= 450000)) &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 250)) &&
+             (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 80));
+    }
+
+    function isValidEvent(data) {
+      return data.communityId == 'rt10' &&
+             data.published is bool &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+             data.category in ['kerja_bakti', 'rapat', 'karang_taruna', 'ronda'] &&
+             data.eventDateMillis is int && data.eventDateMillis > 0 &&
+             data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 40 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+             data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidEventRsvp(data) {
+      return data.eventId is string && isValidId(data.eventId) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.residentName is string && data.residentName.size() >= 2 && data.residentName.size() <= 80 &&
+             data.communityId == 'rt10' &&
+             data.status in ['hadir', 'izin'];
+    }
+
+    function isValidMeeting(data) {
+      return data.communityId == 'rt10' &&
+             data.published is bool &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.meetingType in ['mingguan', 'bulanan'] &&
+             (!('meetingScope' in data) || (data.meetingScope in ['pemuda', 'umum'])) &&
+             data.meetingDateMillis is int && data.meetingDateMillis > 0 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 100 &&
+             data.attendeesCount is int && data.attendeesCount >= 0 && data.attendeesCount <= 1000 &&
+             data.agendaSummary is string && data.agendaSummary.size() >= 3 && data.agendaSummary.size() <= 1000 &&
+             data.decisions is string && data.decisions.size() >= 3 && data.decisions.size() <= 1500 &&
+             data.actionItems is string && data.actionItems.size() >= 1 && data.actionItems.size() <= 1000 &&
+             data.notulisName is string && data.notulisName.size() >= 2 && data.notulisName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidBroadcast(data) {
+      return data.communityId == 'rt10' &&
+             data.published is bool &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 3 && data.message.size() <= 1000 &&
+             data.priority in ['info', 'penting', 'darurat'] &&
+             data.category in ['kerja_bakti', 'rapat', 'keamanan', 'karang_taruna', 'umum'] &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidLetterRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.residentName is string && data.residentName.size() >= 2 && data.residentName.size() <= 80 &&
+             data.houseBlock is string && data.houseBlock.size() >= 1 && data.houseBlock.size() <= 60 &&
+             data.letterType is string && data.letterType.size() >= 2 && data.letterType.size() <= 60 &&
+             data.purpose is string && data.purpose.size() >= 5 && data.purpose.size() <= 400 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             (!('letterNumber' in data) || (data.letterNumber is string && data.letterNumber.size() <= 60)) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 80));
+    }
+
+    function isValidReport(data) {
+      return data.communityId == 'rt10' &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+             data.houseBlock is string && data.houseBlock.size() >= 1 && data.houseBlock.size() <= 60 &&
+             data.category in ['Kebersihan', 'Keamanan', 'Fasilitas', 'Usulan Karang Taruna'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 600 &&
+             data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+             data.status in ['baru', 'diproses', 'selesai'] &&
+             (!('adminResponse' in data) || (data.adminResponse is string && data.adminResponse.size() <= 400));
+    }
+
+    function isValidPatrol(data) {
+      return data.communityId == 'rt10' &&
+             data.published is bool &&
+             data.dayLabel is string && data.dayLabel.size() >= 2 && data.dayLabel.size() <= 40 &&
+             data.shiftTime is string && data.shiftTime.size() >= 2 && data.shiftTime.size() <= 40 &&
+             data.leaderName is string && data.leaderName.size() >= 2 && data.leaderName.size() <= 80 &&
+             data.membersSummary is string && data.membersSummary.size() >= 2 && data.membersSummary.size() <= 300 &&
+             data.postLocation is string && data.postLocation.size() >= 2 && data.postLocation.size() <= 100 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidPatrolCheckin(data) {
+      return data.communityId == 'rt10' &&
+             data.patrolId is string && isValidId(data.patrolId) &&
+             data.dayLabel is string && data.dayLabel.size() >= 2 && data.dayLabel.size() <= 40 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.residentName is string && data.residentName.size() >= 2 && data.residentName.size() <= 80 &&
+             data.note is string && data.note.size() >= 2 && data.note.size() <= 200;
+    }
+
+    function isValidYouthTask(data) {
+      return data.communityId == 'rt10' &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.eventTitle is string && data.eventTitle.size() >= 2 && data.eventTitle.size() <= 100 &&
+             data.division in ['Perlengkapan', 'Dokumentasi', 'Lapangan', 'Konsumsi', 'Keamanan'] &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 300 &&
+             data.status in ['terbuka', 'dikerjakan', 'selesai'] &&
+             (!('assigneeUid' in data) || (data.assigneeUid is string && data.assigneeUid.size() <= 128)) &&
+             (!('assigneeName' in data) || (data.assigneeName is string && data.assigneeName.size() <= 80)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidYouthGallery(data) {
+      return data.communityId == 'rt10' &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.caption is string && data.caption.size() >= 2 && data.caption.size() <= 300 &&
+             data.category in ['Kerja Bakti', 'Karang Taruna', 'Ronda', 'Acara Warga'] &&
+             data.activityDateLabel is string && data.activityDateLabel.size() >= 2 && data.activityDateLabel.size() <= 40 &&
+             data.photoBase64 is string && data.photoBase64.size() >= 10 && data.photoBase64.size() <= 450000 &&
+             data.uploaderUid is string && data.uploaderUid.size() >= 1 && data.uploaderUid.size() <= 128 &&
+             data.uploaderName is string && data.uploaderName.size() >= 2 && data.uploaderName.size() <= 80;
+    }
+
+    function isValidYouthInventory(data) {
+      return data.communityId == 'rt10' &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.quantity is int && data.quantity >= 1 && data.quantity <= 500 &&
+             data.condition in ['Baik', 'Perlu Perbaikan'] &&
+             data.status in ['tersedia', 'dipinjam'] &&
+             (!('borrowerUid' in data) || (data.borrowerUid is string && data.borrowerUid.size() <= 128)) &&
+             (!('borrowerName' in data) || (data.borrowerName is string && data.borrowerName.size() <= 80)) &&
+             (!('borrowNote' in data) || (data.borrowNote is string && data.borrowNote.size() <= 200)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidYouthPoll(data) {
+      return data.communityId == 'rt10' &&
+             data.question is string && data.question.size() >= 5 && data.question.size() <= 180 &&
+             data.optionA is string && data.optionA.size() >= 1 && data.optionA.size() <= 80 &&
+             data.optionB is string && data.optionB.size() >= 1 && data.optionB.size() <= 80 &&
+             (!('optionC' in data) || (data.optionC is string && data.optionC.size() <= 80)) &&
+             data.active is bool &&
+             data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidYouthPollVote(data) {
+      return data.communityId == 'rt10' &&
+             data.pollId is string && isValidId(data.pollId) &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.voterName is string && data.voterName.size() >= 2 && data.voterName.size() <= 80 &&
+             data.selectedOption in ['A', 'B', 'C'];
+    }
+
+    function isValidActivityLog(data) {
+      return data.communityId == 'rt10' &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80 &&
+             data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 60 &&
+             data.actionType is string && data.actionType.size() >= 2 && data.actionType.size() <= 50 &&
+             data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isValidAdmin(incoming()) &&
+                       incoming().uid == adminUid &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'roleTitle', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'roleTitle', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       (isBootstrapAdmin() || isAdmin());
+
+      allow update: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isAdmin() &&
+                       isValidAdmin(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'roleTitle']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isAdmin() &&
+                       adminUid != request.auth.uid &&
+                       (!('email' in resource.data) || resource.data.email != 'oktafianjayawinatajesson@gmail.com');
+    }
+
+    match /community_settings/{communityId} {
+      allow get: if isSignedIn() && communityId == 'rt10';
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       communityId == 'rt10' &&
+                       isAdmin() &&
+                       isValidSettings(incoming()) &&
+                       incoming().keys().hasAll(['communityId', 'ketuaRtTitle', 'ketuaRtName', 'ketuaRtPhone', 'ketuaRtNote', 'karangTarunaTitle', 'karangTarunaName', 'karangTarunaPhone', 'karangTarunaNote', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'ketuaRtTitle', 'ketuaRtName', 'ketuaRtPhone', 'ketuaRtNote', 'karangTarunaTitle', 'karangTarunaName', 'karangTarunaPhone', 'karangTarunaNote', 'rtIdentityTitle', 'secretariatAddress', 'pinnedAnnouncement', 'requireVerifiedForReport', 'updatedBy', 'updatedAt']) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       communityId == 'rt10' &&
+                       isAdmin() &&
+                       isValidSettings(incoming()) &&
+                       incoming().communityId == existing().communityId &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ketuaRtTitle', 'ketuaRtName', 'ketuaRtPhone', 'ketuaRtNote', 'karangTarunaTitle', 'karangTarunaName', 'karangTarunaPhone', 'karangTarunaNote', 'rtIdentityTitle', 'secretariatAddress', 'pinnedAnnouncement', 'requireVerifiedForReport', 'updatedBy', 'updatedAt']);
+    }
+
+    match /residents/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidResident(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().verificationStatus == 'pending' &&
+                       incoming().orgRole in ['warga', 'karang_taruna'] &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'email', 'nik', 'kkNumber', 'houseBlock', 'phone', 'orgRole', 'verificationStatus', 'communityId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'nik', 'kkNumber', 'houseBlock', 'streetAddress', 'houseNumber', 'occupancyStatus', 'occupation', 'familyCount', 'phone', 'orgRole', 'verificationStatus', 'ktpPhotoBase64', 'communityId', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidResident(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'houseBlock', 'streetAddress', 'houseNumber', 'occupancyStatus', 'occupation', 'familyCount', 'phone', 'orgRole', 'verificationStatus', 'rejectionReason', 'verifiedBy', 'updatedAt'])) ||
+                         (request.auth.uid == userId && existing().verificationStatus != 'verified' && incoming().verificationStatus == 'pending' && incoming().orgRole in ['warga', 'karang_taruna'] && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'nik', 'kkNumber', 'houseBlock', 'streetAddress', 'houseNumber', 'occupancyStatus', 'occupation', 'familyCount', 'phone', 'ktpPhotoBase64', 'orgRole', 'verificationStatus', 'updatedAt'])) ||
+                         (request.auth.uid == userId && existing().verificationStatus == 'verified' && incoming().verificationStatus == 'verified' && incoming().orgRole == existing().orgRole && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'houseBlock', 'streetAddress', 'houseNumber', 'occupancyStatus', 'occupation', 'familyCount', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && ((resource.data.communityId == 'rt10' && resource.data.published == true) || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10' && resource.data.published == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       isAdmin() &&
+                       isValidEvent(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'published', 'title', 'description', 'category', 'eventDateMillis', 'timeLabel', 'location', 'picName', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'published', 'title', 'description', 'category', 'eventDateMillis', 'timeLabel', 'location', 'picName', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(eventId) &&
+                       isAdmin() &&
+                       isValidEvent(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['published', 'title', 'description', 'category', 'eventDateMillis', 'timeLabel', 'location', 'picName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(eventId) && isAdmin();
+    }
+
+    match /event_rsvps/{rsvpId} {
+      allow get: if isSignedIn() && isValidId(rsvpId) && (resource.data.userId == request.auth.uid || resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(rsvpId) &&
+                       isValidEventRsvp(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['eventId', 'userId', 'residentName', 'communityId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['eventId', 'userId', 'residentName', 'communityId', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       exists(/databases/$(database)/documents/events/$(incoming().eventId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(rsvpId) &&
+                       isValidEventRsvp(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().eventId == existing().eventId &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'residentName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(rsvpId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /meetings/{meetingId} {
+      allow get: if isSignedIn() && isValidId(meetingId) && ((resource.data.communityId == 'rt10' && resource.data.published == true) || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10' && resource.data.published == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(meetingId) &&
+                       isAdmin() &&
+                       isValidMeeting(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'published', 'title', 'meetingType', 'meetingDateMillis', 'location', 'attendeesCount', 'agendaSummary', 'decisions', 'actionItems', 'notulisName', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'published', 'title', 'meetingType', 'meetingScope', 'meetingDateMillis', 'location', 'attendeesCount', 'agendaSummary', 'decisions', 'actionItems', 'notulisName', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(meetingId) &&
+                       isAdmin() &&
+                       isValidMeeting(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['published', 'title', 'meetingType', 'meetingScope', 'meetingDateMillis', 'location', 'attendeesCount', 'agendaSummary', 'decisions', 'actionItems', 'notulisName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(meetingId) && isAdmin();
+    }
+
+    match /broadcasts/{broadcastId} {
+      allow get: if isSignedIn() && isValidId(broadcastId) && ((resource.data.communityId == 'rt10' && resource.data.published == true) || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10' && resource.data.published == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(broadcastId) &&
+                       isAdmin() &&
+                       isValidBroadcast(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'published', 'title', 'message', 'priority', 'category', 'authorName', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'published', 'title', 'message', 'priority', 'category', 'authorName', 'createdByUid', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(broadcastId) &&
+                       isAdmin() &&
+                       isValidBroadcast(incoming()) &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['published', 'title', 'message', 'priority', 'category']);
+
+      allow delete: if isSignedIn() && isValidId(broadcastId) && isAdmin();
+    }
+
+    match /letter_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidLetterRequest(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().keys().hasAll(['userId', 'residentName', 'houseBlock', 'letterType', 'purpose', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'residentName', 'houseBlock', 'letterType', 'purpose', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isVerifiedResident();
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isAdmin() &&
+                       isValidLetterRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'letterNumber', 'adminNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(requestId) && ((existing().userId == request.auth.uid && existing().status == 'pending') || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (resource.data.communityId == 'rt10' || resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'baru' &&
+                       incoming().keys().hasAll(['communityId', 'userId', 'authorName', 'houseBlock', 'category', 'title', 'description', 'location', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'userId', 'authorName', 'houseBlock', 'category', 'title', 'description', 'location', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isAdmin() &&
+                       isValidReport(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminResponse', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && ((existing().userId == request.auth.uid && existing().status == 'baru') || isAdmin());
+    }
+
+    match /patrols/{patrolId} {
+      allow get: if isSignedIn() && isValidId(patrolId) && ((resource.data.communityId == 'rt10' && resource.data.published == true) || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10' && resource.data.published == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(patrolId) &&
+                       isAdmin() &&
+                       isValidPatrol(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'published', 'dayLabel', 'shiftTime', 'leaderName', 'membersSummary', 'postLocation', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'published', 'dayLabel', 'shiftTime', 'leaderName', 'membersSummary', 'postLocation', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(patrolId) &&
+                       isAdmin() &&
+                       isValidPatrol(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['published', 'dayLabel', 'shiftTime', 'leaderName', 'membersSummary', 'postLocation', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(patrolId) && isAdmin();
+    }
+
+    match /patrol_checkins/{checkinId} {
+      allow get: if isSignedIn() && isValidId(checkinId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(checkinId) &&
+                       isValidPatrolCheckin(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'patrolId', 'dayLabel', 'userId', 'residentName', 'note', 'createdAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'patrolId', 'dayLabel', 'userId', 'residentName', 'note', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       exists(/databases/$(database)/documents/patrols/$(incoming().patrolId));
+
+      allow delete: if isSignedIn() && isValidId(checkinId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /youth_tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(taskId) &&
+                       (isAdmin() || isVerifiedResident()) &&
+                       isValidYouthTask(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'title', 'eventTitle', 'division', 'description', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'title', 'eventTitle', 'division', 'description', 'status', 'assigneeUid', 'assigneeName', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(taskId) &&
+                       isValidYouthTask(incoming()) &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'eventTitle', 'division', 'description', 'status', 'assigneeUid', 'assigneeName', 'updatedAt'])) ||
+                         (isVerifiedResident() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assigneeUid', 'assigneeName', 'updatedAt']) && (incoming().assigneeUid == request.auth.uid || existing().assigneeUid == request.auth.uid || !('assigneeUid' in existing()) || existing().assigneeUid == ''))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(taskId) && (isAdmin() || existing().createdByUid == request.auth.uid);
+    }
+
+    match /youth_galleries/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       (isAdmin() || isVerifiedResident()) &&
+                       isValidYouthGallery(incoming()) &&
+                       incoming().uploaderUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'title', 'caption', 'category', 'activityDateLabel', 'photoBase64', 'uploaderUid', 'uploaderName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'title', 'caption', 'category', 'activityDateLabel', 'photoBase64', 'uploaderUid', 'uploaderName', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow delete: if isSignedIn() && isValidId(itemId) && (isAdmin() || existing().uploaderUid == request.auth.uid);
+    }
+
+    match /youth_inventories/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       (isAdmin() || isVerifiedResident()) &&
+                       isValidYouthInventory(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().status == 'tersedia' &&
+                       incoming().keys().hasAll(['communityId', 'name', 'quantity', 'condition', 'status', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'name', 'quantity', 'condition', 'status', 'borrowerUid', 'borrowerName', 'borrowNote', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidYouthInventory(incoming()) &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'condition', 'status', 'borrowerUid', 'borrowerName', 'borrowNote', 'updatedAt'])) ||
+                         (
+                           isVerifiedResident() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'borrowerUid', 'borrowerName', 'borrowNote', 'updatedAt']) &&
+                           (
+                             (existing().status == 'tersedia' && incoming().status == 'dipinjam' && incoming().borrowerUid == request.auth.uid) ||
+                             (existing().status == 'dipinjam' && existing().borrowerUid == request.auth.uid && incoming().status == 'tersedia' && incoming().borrowerUid == '' && incoming().borrowerName == '' && incoming().borrowNote == '')
+                           )
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(itemId) && isAdmin();
+    }
+
+    match /youth_polls/{pollId} {
+      allow get: if isSignedIn() && isValidId(pollId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(pollId) &&
+                       (isAdmin() || isVerifiedResident()) &&
+                       isValidYouthPoll(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'question', 'optionA', 'optionB', 'active', 'authorName', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'question', 'optionA', 'optionB', 'optionC', 'active', 'authorName', 'createdByUid', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(pollId) &&
+                       (isAdmin() || existing().createdByUid == request.auth.uid) &&
+                       isValidYouthPoll(incoming()) &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['active']);
+
+      allow delete: if isSignedIn() && isValidId(pollId) && (isAdmin() || existing().createdByUid == request.auth.uid);
+    }
+
+    match /youth_poll_votes/{voteId} {
+      allow get: if isSignedIn() && isValidId(voteId) && (resource.data.communityId == 'rt10' || isAdmin());
+      allow list: if isSignedIn() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(voteId) &&
+                       isValidYouthPollVote(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       voteId == (incoming().pollId + '_' + request.auth.uid) &&
+                       incoming().keys().hasAll(['communityId', 'pollId', 'userId', 'voterName', 'selectedOption', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'pollId', 'userId', 'voterName', 'selectedOption', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       exists(/databases/$(database)/documents/youth_polls/$(incoming().pollId)) &&
+                       get(/databases/$(database)/documents/youth_polls/$(incoming().pollId)).data.active == true;
+
+      allow update: if isSignedIn() &&
+                       isValidId(voteId) &&
+                       isValidYouthPollVote(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().pollId == existing().pollId &&
+                       incoming().communityId == existing().communityId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['selectedOption', 'voterName', 'updatedAt']) &&
+                       get(/databases/$(database)/documents/youth_polls/$(incoming().pollId)).data.active == true;
+
+      allow delete: if isSignedIn() && isValidId(voteId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /activity_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin() && resource.data.communityId == 'rt10';
+      allow list: if isSignedIn() && isAdmin() && resource.data.communityId == 'rt10';
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isAdmin() &&
+                       isValidActivityLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['communityId', 'actorUid', 'actorName', 'actorRole', 'actionType', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['communityId', 'actorUid', 'actorName', 'actorRole', 'actionType', 'summary', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt);
+    }
+  }
+}

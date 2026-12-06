@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Guyub RT 10</string>
+    <string name="tagline_rt10">Portal Guyub Warga, Pengurus RT 10 &amp; Karang Taruna</string>
+    <string name="sign_in_google">Masuk dengan Google</string>
+    <string name="sign_out">Keluar</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_calendar">Kalender</string>
+    <string name="nav_services">Layanan</string>
+    <string name="nav_pemuda">Pemuda</string>
+    <string name="nav_profile">Profil</string>
+    <string name="nav_admin">Pengurus</string>
+    <string name="cd_hero_illustration">Ilustrasi kegiatan gotong royong warga RT 10</string>
+    <string name="cd_ktp_illustration">Ilustrasi verifikasi kartu identitas KTP</string>
+    <string name="cd_community_banner">Ilustrasi balai warga RT 10 yang asri</string>
+</resources>

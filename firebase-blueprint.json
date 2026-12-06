@@ -1,0 +1,336 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator or Pengurus RT 10 / Karang Taruna role record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "email": { "type": "string", "description": "Verified Google email address." },
+        "displayName": { "type": "string", "description": "Full name of the administrator." },
+        "roleTitle": { "type": "string", "description": "Organizational title such as Ketua RT 10 or Karang Taruna." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["uid", "email", "displayName", "roleTitle", "createdAt"]
+    },
+    "CommunitySettings": {
+      "title": "CommunitySettings",
+      "description": "Editable RT 10 & Karang Taruna official contact numbers managed by admins.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "ketuaRtTitle": { "type": "string" },
+        "ketuaRtName": { "type": "string" },
+        "ketuaRtPhone": { "type": "string" },
+        "ketuaRtNote": { "type": "string" },
+        "karangTarunaTitle": { "type": "string" },
+        "karangTarunaName": { "type": "string" },
+        "karangTarunaPhone": { "type": "string" },
+        "karangTarunaNote": { "type": "string" },
+        "rtIdentityTitle": { "type": "string" },
+        "secretariatAddress": { "type": "string" },
+        "pinnedAnnouncement": { "type": "string" },
+        "requireVerifiedForReport": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "ketuaRtTitle", "ketuaRtName", "ketuaRtPhone", "ketuaRtNote", "karangTarunaTitle", "karangTarunaName", "karangTarunaPhone", "karangTarunaNote", "updatedBy", "updatedAt"]
+    },
+    "Resident": {
+      "title": "Resident",
+      "description": "RT 10 resident identity record with KTP verification payload (owner and admin read only).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "nik": { "type": "string" },
+        "kkNumber": { "type": "string" },
+        "houseBlock": { "type": "string" },
+        "streetAddress": { "type": "string" },
+        "houseNumber": { "type": "string" },
+        "occupancyStatus": { "type": "string" },
+        "occupation": { "type": "string" },
+        "familyCount": { "type": "integer" },
+        "phone": { "type": "string" },
+        "orgRole": { "type": "string", "enum": ["warga", "karang_taruna", "ketua_pemuda", "ketua_rt", "pengurus_rt"] },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "ktpPhotoBase64": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "verifiedBy": { "type": "string" },
+        "communityId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "email", "nik", "kkNumber", "houseBlock", "phone", "orgRole", "verificationStatus", "communityId", "createdAt", "updatedAt"]
+    },
+    "CommunityEvent": {
+      "title": "CommunityEvent",
+      "description": "Integrated RT 10 calendar event including kerja bakti, rapat, Karang Taruna, and ronda.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["kerja_bakti", "rapat", "karang_taruna", "ronda"] },
+        "eventDateMillis": { "type": "integer" },
+        "timeLabel": { "type": "string" },
+        "location": { "type": "string" },
+        "picName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "published", "title", "description", "category", "eventDateMillis", "timeLabel", "location", "picName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "EventRsvp": {
+      "title": "EventRsvp",
+      "description": "Resident attendance confirmation for a community event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string" },
+        "userId": { "type": "string" },
+        "residentName": { "type": "string" },
+        "communityId": { "type": "string" },
+        "status": { "type": "string", "enum": ["hadir", "izin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "userId", "residentName", "communityId", "status", "createdAt", "updatedAt"]
+    },
+    "MeetingMinute": {
+      "title": "MeetingMinute",
+      "description": "Weekly or monthly RT 10 / Karang Taruna meeting minutes and action items.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "title": { "type": "string" },
+        "meetingType": { "type": "string", "enum": ["mingguan", "bulanan"] },
+        "meetingScope": { "type": "string", "enum": ["pemuda", "umum"] },
+        "meetingDateMillis": { "type": "integer" },
+        "location": { "type": "string" },
+        "attendeesCount": { "type": "integer" },
+        "agendaSummary": { "type": "string" },
+        "decisions": { "type": "string" },
+        "actionItems": { "type": "string" },
+        "notulisName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "published", "title", "meetingType", "meetingDateMillis", "location", "attendeesCount", "agendaSummary", "decisions", "actionItems", "notulisName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "BroadcastMessage": {
+      "title": "BroadcastMessage",
+      "description": "Admin broadcast announcement to all RT 10 residents.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "priority": { "type": "string", "enum": ["info", "penting", "darurat"] },
+        "category": { "type": "string", "enum": ["kerja_bakti", "rapat", "keamanan", "karang_taruna", "umum"] },
+        "authorName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "published", "title", "message", "priority", "category", "authorName", "createdByUid", "createdAt"]
+    },
+    "LetterRequest": {
+      "title": "LetterRequest",
+      "description": "Cover letter (Surat Pengantar) request and admin approval workflow.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "residentName": { "type": "string" },
+        "houseBlock": { "type": "string" },
+        "letterType": { "type": "string" },
+        "purpose": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "letterNumber": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "reviewedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "residentName", "houseBlock", "letterType", "purpose", "status", "createdAt", "updatedAt"]
+    },
+    "CitizenReport": {
+      "title": "CitizenReport",
+      "description": "Neighborhood environment report or Karang Taruna suggestion submitted by residents.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "houseBlock": { "type": "string" },
+        "category": { "type": "string", "enum": ["Kebersihan", "Keamanan", "Fasilitas", "Usulan Karang Taruna"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["baru", "diproses", "selesai"] },
+        "adminResponse": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "userId", "authorName", "houseBlock", "category", "title", "description", "location", "status", "createdAt", "updatedAt"]
+    },
+    "PatrolSchedule": {
+      "title": "PatrolSchedule",
+      "description": "Weekly neighborhood night patrol (Ronda Siskamling) schedule.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "dayLabel": { "type": "string" },
+        "shiftTime": { "type": "string" },
+        "leaderName": { "type": "string" },
+        "membersSummary": { "type": "string" },
+        "postLocation": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "published", "dayLabel", "shiftTime", "leaderName", "membersSummary", "postLocation", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "PatrolCheckin": {
+      "title": "PatrolCheckin",
+      "description": "Real-time night patrol attendance check-in record.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "patrolId": { "type": "string" },
+        "dayLabel": { "type": "string" },
+        "userId": { "type": "string" },
+        "residentName": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "patrolId", "dayLabel", "userId", "residentName", "note", "createdAt"]
+    },
+    "YouthTask": {
+      "title": "YouthTask",
+      "description": "Committee and action task board for Karang Taruna activities.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "title": { "type": "string" },
+        "eventTitle": { "type": "string" },
+        "division": { "type": "string", "enum": ["Perlengkapan", "Dokumentasi", "Lapangan", "Konsumsi", "Keamanan"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["terbuka", "dikerjakan", "selesai"] },
+        "assigneeUid": { "type": "string" },
+        "assigneeName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "title", "eventTitle", "division", "description", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "YouthGalleryItem": {
+      "title": "YouthGalleryItem",
+      "description": "Photo documentation gallery item for Karang Taruna activities.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "title": { "type": "string" },
+        "caption": { "type": "string" },
+        "category": { "type": "string", "enum": ["Kerja Bakti", "Karang Taruna", "Ronda", "Acara Warga"] },
+        "activityDateLabel": { "type": "string" },
+        "photoBase64": { "type": "string" },
+        "uploaderUid": { "type": "string" },
+        "uploaderName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "title", "caption", "category", "activityDateLabel", "photoBase64", "uploaderUid", "uploaderName", "createdAt"]
+    },
+    "YouthInventoryItem": {
+      "title": "YouthInventoryItem",
+      "description": "Non-monetary equipment inventory for Karang Taruna RT 10.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "name": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "condition": { "type": "string", "enum": ["Baik", "Perlu Perbaikan"] },
+        "status": { "type": "string", "enum": ["tersedia", "dipinjam"] },
+        "borrowerUid": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "borrowNote": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "name", "quantity", "condition", "status", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "YouthPoll": {
+      "title": "YouthPoll",
+      "description": "Activity poll for Karang Taruna decisions.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "question": { "type": "string" },
+        "optionA": { "type": "string" },
+        "optionB": { "type": "string" },
+        "optionC": { "type": "string" },
+        "active": { "type": "boolean" },
+        "authorName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "question", "optionA", "optionB", "active", "authorName", "createdByUid", "createdAt"]
+    },
+    "YouthPollVote": {
+      "title": "YouthPollVote",
+      "description": "Per-user vote record for a youth poll.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "pollId": { "type": "string" },
+        "userId": { "type": "string" },
+        "voterName": { "type": "string" },
+        "selectedOption": { "type": "string", "enum": ["A", "B", "C"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "pollId", "userId", "voterName", "selectedOption", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail log of admin and community leadership actions.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorRole": { "type": "string" },
+        "actionType": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "actorUid", "actorName", "actorRole", "actionType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Trusted admin assignments." },
+    "/community_settings/{communityId}": { "schema": { "$ref": "#/entities/CommunitySettings" }, "description": "Editable RT 10 & Karang Taruna emergency contacts and global portal settings." },
+    "/residents/{userId}": { "schema": { "$ref": "#/entities/Resident" }, "description": "Private resident profiles and KTP records." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/CommunityEvent" }, "description": "Integrated RT 10 calendar events." },
+    "/event_rsvps/{rsvpId}": { "schema": { "$ref": "#/entities/EventRsvp" }, "description": "Attendance RSVPs." },
+    "/meetings/{meetingId}": { "schema": { "$ref": "#/entities/MeetingMinute" }, "description": "Meeting minutes." },
+    "/broadcasts/{broadcastId}": { "schema": { "$ref": "#/entities/BroadcastMessage" }, "description": "Broadcast notifications." },
+    "/letter_requests/{requestId}": { "schema": { "$ref": "#/entities/LetterRequest" }, "description": "Cover letter requests." },
+    "/reports/{reportId}": { "schema": { "$ref": "#/entities/CitizenReport" }, "description": "Citizen reports & proposals." },
+    "/patrols/{patrolId}": { "schema": { "$ref": "#/entities/PatrolSchedule" }, "description": "Night patrol schedules." },
+    "/patrol_checkins/{checkinId}": { "schema": { "$ref": "#/entities/PatrolCheckin" }, "description": "Night patrol check-ins." },
+    "/youth_tasks/{taskId}": { "schema": { "$ref": "#/entities/YouthTask" }, "description": "Karang Taruna task board." },
+    "/youth_galleries/{itemId}": { "schema": { "$ref": "#/entities/YouthGalleryItem" }, "description": "Activity documentation gallery." },
+    "/youth_inventories/{itemId}": { "schema": { "$ref": "#/entities/YouthInventoryItem" }, "description": "Equipment inventory." },
+    "/youth_polls/{pollId}": { "schema": { "$ref": "#/entities/YouthPoll" }, "description": "Activity polls." },
+    "/youth_poll_votes/{voteId}": { "schema": { "$ref": "#/entities/YouthPollVote" }, "description": "Per-user votes on youth polls." },
+    "/activity_logs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Admin audit trail logs." }
+  }
+}
